@@ -29,6 +29,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }));
     setOrganisations(items);
     setActive(current => current && items.some(o => o.id === current.id) ? current : items[0] ?? null);
+    if (items.length) {
+      await supabase.from("funding_alert_preferences").upsert(items.map(o => ({ organisation_id: o.id, user_id: userId, enabled: true, lead_days: [30,14,7,3,1], timezone: "Africa/Nairobi" })), { onConflict: "organisation_id,user_id", ignoreDuplicates: true });
+    }
   }
 
   useEffect(() => {
