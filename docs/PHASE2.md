@@ -1,0 +1,29 @@
+# Phase 2 implementation notes
+
+## Live infrastructure
+- Supabase project `rdoclazepilepnobspgx`, region `eu-west-2`, PostgreSQL 17.
+- 18 public tables; RLS enabled on all 18.
+- 11 seeded funder entities and 11 official source directory entries.
+- Daily pg_cron task `bgi-daily-deadline-alerts` at 05:00 UTC / 08:00 Africa/Nairobi.
+
+## Security model
+- Applicant data is partitioned by `organisation_id` and membership roles.
+- `private.is_org_member` and `private.has_org_role` are SECURITY DEFINER helpers in a non-exposed schema with fixed empty search_path.
+- User-editable auth metadata is not used for authorization.
+- Global call publishing and platform review are separate from applicant memberships.
+- Only `verified` + `published` opportunities are visible in the applicant register.
+- Ingestion items are staged for human review, never automatically published.
+
+## Ingestion
+The deployed `funding-source-ingestion` Edge Function checks the caller's Supabase Auth identity, requires an organisation owner/admin or platform reviewer, fetches only enabled RSS feeds over HTTPS, checks the host against the source's allowlist, rejects redirects, limits feed size and item count, and writes items into the pending review queue. No sources are enabled for RSS ingestion until an official feed URL is reviewed and configured.
+
+## Deadline monitoring
+The database job runs daily at 08:00 EAT. It marks calls stale and unpublishes them after 30 days without verification, updates near-deadline status, and creates idempotent in-app reminder rows according to each member's lead-day preferences. Email delivery is not configured.
+
+## Remaining activation steps
+1. Register and sign in through the BGI web app.
+2. Create the Ballershopke organisation workspace.
+3. Assign the first platform administrator to the intended account through a controlled database-owner operation after the user exists in Auth.
+4. Configure official RSS feeds and allowed domains.
+5. Configure the production hostname in Supabase Auth redirect allowlists and set deployment environment variables.
+6. Run tenant-isolation tests and browser QA before production launch.
