@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
   if(action==="reject"){
     const reason=String(body.reason??"").trim();
     if(reason.length<8) return reply({error:"Provide a short, evidence-based rejection reason"},400);
-    const {error}=await admin.from("funding_ingestion_items").update({review_status:"rejected",raw_payload:{review_reason:reason,reviewed_at:new Date().toISOString(),reviewed_by:userId}}).eq("id",body.itemId).eq("review_status","pending_review");
+    const {error}=await admin.from("funding_ingestion_items").update({review_status:"rejected",review_notes:reason,reviewed_at:new Date().toISOString(),reviewed_by:userId}).eq("id",body.itemId).eq("review_status","pending_review");
     if(error) return reply({error:error.message},400);
     return reply({message:"Funding lead rejected and retained in the audit trail."});
   }
@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
       const rows=reqs.filter((x:any)=>x?.criterionKey&&x?.label).map((x:any)=>({opportunity_id:opportunity.id,criterion_key:String(x.criterionKey),label:String(x.label),description:x.description?String(x.description):null,criterion_type:x.criterionType??"boolean",required:x.required!==false,accepted_values:Array.isArray(x.acceptedValues)?x.acceptedValues:[],minimum_value:x.minimumValue===null||x.minimumValue===""?null:Number(x.minimumValue),maximum_value:x.maximumValue===null||x.maximumValue===""?null:Number(x.maximumValue)}));
       if(rows.length){const {error:reqError}=await admin.from("funding_requirements").upsert(rows,{onConflict:"opportunity_id,criterion_key"});if(reqError)return reply({error:reqError.message},400);}
     }
-    await admin.from("funding_ingestion_items").update({review_status:"accepted"}).eq("id",item.id);
+    await admin.from("funding_ingestion_items").update({review_status:"accepted",review_notes:evidenceNote,reviewed_at:new Date().toISOString(),reviewed_by:userId}).eq("id",item.id);
     return reply({message:"Source checked and opportunity verified. It remains private until a publisher approves it.",opportunityId:opportunity.id});
   }
 
