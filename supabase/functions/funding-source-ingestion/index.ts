@@ -57,9 +57,9 @@ async function ingestGrantsGov(admin: any, source: any, runId: string, startedAt
         published_at: item.openDate && !Number.isNaN(Date.parse(item.openDate)) ? new Date(item.openDate).toISOString() : null,
         raw_payload: item,
         last_seen_at: new Date().toISOString(),
-      }, { onConflict: "source_id,external_id" }).select("created_at").single();
+      }, { onConflict: "source_id,external_id" }).select("first_seen_at").single();
       if (!error && saved) {
-        if (Date.parse(saved.created_at) >= Date.parse(startedAt)) added++;
+        if (Date.parse(saved.first_seen_at) >= Date.parse(startedAt)) added++;
         else updated++;
       }
     }
@@ -143,9 +143,9 @@ Deno.serve(async (req: Request) => {
           source_id: source.id, external_id: externalId, title, summary, canonical_url: link,
           published_at: publishedAt, raw_payload: { feed_title: title, feed_date: publishedRaw },
           last_seen_at: new Date().toISOString(),
-        }, { onConflict: "source_id,external_id" }).select("created_at").single();
+        }, { onConflict: "source_id,external_id" }).select("first_seen_at").single();
         if (!error && saved) {
-          if (Date.parse(saved.created_at) >= Date.parse(run.started_at)) added++;
+          if (Date.parse(saved.first_seen_at) >= Date.parse(run.started_at)) added++;
           else updated++;
         }
       }
