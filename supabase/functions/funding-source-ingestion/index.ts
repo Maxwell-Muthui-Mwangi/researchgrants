@@ -23,6 +23,50 @@ function nodeText(parent: Element, selector: string) {
   const node = parent.querySelector(selector);
   return node ? (node.getAttribute("href") || node.textContent || "").trim() : "";
 }
+async function ingestGrantsGov(admin: any, source: any, runId: string) {
+  const endpoint = "https://api.grants.gov/v1/api/search2";
+  if (!allowedHost(endpoint, source.allowed_domains ?? [])) throw new Error("Grants.gov API host is not allowlisted");
+  let seen = 0, added = 0, hitCount = 0;
+  const maxPages = 5, rows = 100;
+  for (let page = 0; page < maxPages; page++) {
+    const startRecordNum = page * rows;
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "Ballershopke-BGI/1.0" },
+      body: JSON.stringify({ rows, startRecordNum, oppStatuses: "forecasted|posted" }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) throw new Error(`Grants.gov API returned HTTP ${response.status}`);
+    const payload = await response.json();
+    if (payload.errorcode !== 0 || !payload.data) throw new Error("Grants.gov API returned an unsuccessful response");
+    const items = payload.data.oppHits ?? [];
+    hitCount = Number(payload.data.hitCount ?? hitCount);
+    seen += items.length;
+    for (const item of items) {
+      const number = String(item.number ?? item.id ?? "");
+      const title = String(item.title ?? "").trim().slice(0, 500);
+      if (!number || !title) continue;
+      const officialUrl = `https://www.grants.gov/search-results-detail/${encodeURIComponent(number)}`;
+      if (!allowedHost(officialUrl, source.allowed_domains ?? [])) continue;
+      const { error } = await admin.from("funding_ingestion_items").upsert({
+        source_id: source.id,
+        external_id: number,
+        title,
+        summary: [item.agencyName, item.oppStatus, item.docType].filter(Boolean).join(" · "),
+        canonical_url: officialUrl,
+        published_at: item.openDate && !Number.isNaN(Date.parse(item.openDate)) ? new Date(item.openDate).toISOString() : null,
+        raw_payload: item,
+        last_seen_at: new Date().toISOString(),
+      }, { onConflict: "source_id,external_id" });
+      if (!error) added++;
+    }
+    if (!items.length || startRecordNum + items.length >= hitCount) break;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  await admin.from("ingestion_runs").update({ status: "succeeded", completed_at: new Date().toISOString(), items_seen: seen, items_added: added }).eq("id", runId);
+  await admin.from("funding_sources").update({ last_ingested_at: new Date().toISOString(), last_checked_at: new Date().toISOString() }).eq("id", source.id);
+  return { source: source.name, status: "succeeded", itemsSeen: seen, newItems: added, totalAvailable: hitCount };
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -44,18 +88,22 @@ Deno.serve(async (req: Request) => {
     (memberships ?? []).some((m) => ["owner", "admin"].includes(m.role));
   if (!allowed) return reply({ error: "Organisation owner/admin or platform reviewer permission required" }, 403);
   const { data: sources, error: sourceError } = await admin.from("funding_sources")
-    .select("id,name,feed_url,allowed_domains").eq("active", true).eq("ingestion_enabled", true)
-    .eq("source_type", "rss").not("feed_url", "is", null);
+    .select("id,name,source_type,feed_url,allowed_domains")
+    .eq("active", true).eq("ingestion_enabled", true).in("source_type", ["rss", "api"]);
   if (sourceError) return reply({ error: "Could not load source registry" }, 500);
-  if (!sources?.length) return reply({ message: "No RSS sources are enabled yet. Configure an official HTTPS feed and its allowlisted domains in the source registry.", sourcesProcessed: 0, itemsAdded: 0 });
+  if (!sources?.length) return reply({ message: "No automated sources are enabled yet. Configure an official HTTPS feed or supported API.", sourcesProcessed: 0, itemsAdded: 0 });
 
   const results = [];
   for (const source of sources) {
-    const started = new Date().toISOString();
     const { data: run, error: runError } = await admin.from("ingestion_runs")
       .insert({ source_id: source.id, initiated_by: userId, status: "running" }).select("id").single();
     if (runError || !run) { results.push({ source: source.name, status: "failed", reason: "Could not create run record" }); continue; }
     try {
+      if (source.source_type === "api") {
+        if (source.name !== "Grants.gov") throw new Error("No API adapter is registered for this source yet");
+        results.push(await ingestGrantsGov(admin, source, run.id));
+        continue;
+      }
       if (!source.feed_url || !allowedHost(source.feed_url, source.allowed_domains ?? [])) throw new Error("Feed host is not HTTPS-allowlisted");
       const upstream = await fetch(source.feed_url, {
         headers: { Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml", "User-Agent": "Ballershopke-BGI/1.0 (+official-source-index)" },
@@ -79,7 +127,7 @@ Deno.serve(async (req: Request) => {
         if (!title || !externalId || !allowedHost(link, source.allowed_domains ?? [])) continue;
         const { error } = await admin.from("funding_ingestion_items").upsert({
           source_id: source.id, external_id: externalId, title, summary, canonical_url: link,
-          published_at: publishedAt, raw_payload: { feed_title: title, feed_date: publishedRaw, fetched_at: started },
+          published_at: publishedAt, raw_payload: { feed_title: title, feed_date: publishedRaw },
           last_seen_at: new Date().toISOString(),
         }, { onConflict: "source_id,external_id" });
         if (!error) added++;
