@@ -4,6 +4,7 @@
 - Supabase project `rdoclazepilepnobspgx`, region `eu-west-2`, PostgreSQL 17.
 - 18 public tables; RLS enabled on all 18.
 - 11 seeded funder entities and 11 official source directory entries.
+- Daily pg_cron task `bgi-daily-source-ingestion` at 04:30 UTC / 07:30 Africa/Nairobi.
 - Daily pg_cron task `bgi-daily-deadline-alerts` at 05:00 UTC / 08:00 Africa/Nairobi.
 
 ## Security model
@@ -15,7 +16,7 @@
 - Ingestion items are staged for human review, never automatically published.
 
 ## Ingestion
-The deployed `funding-source-ingestion` Edge Function checks the caller's Supabase Auth identity and requires an organisation owner/admin or platform reviewer. It queries the official Grants.gov `search2` API for posted and forecasted opportunities and supports allowlisted RSS feeds. Feed fetches use HTTPS allowlists, reject redirects, cap response size and item count, and write discoveries into the pending review queue. Grants.gov API data is attributed in the UI and is never automatically verified or published.
+The deployed `funding-source-ingestion` Edge Function checks the caller's Supabase Auth identity and requires an organisation owner/admin or platform reviewer for manual calls. A separate Vault-held random secret authenticates the daily pg_cron invocation; the secret is never committed or exposed to the browser. The function queries the official Grants.gov `search2` API for posted and forecasted opportunities and supports allowlisted RSS feeds. Feed fetches use HTTPS allowlists, reject redirects, cap response size and item count, and write discoveries into the pending review queue. Grants.gov API data is attributed in the UI and is never automatically verified or published.
 
 ## Deadline monitoring
 The database job runs daily at 08:00 EAT. It marks calls stale and unpublishes them after 30 days without verification, updates near-deadline status, and creates idempotent in-app reminder rows according to each member's lead-day preferences. Email delivery is not configured.
