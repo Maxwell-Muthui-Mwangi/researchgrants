@@ -16,7 +16,9 @@
 - Ingestion items are staged for human review, never automatically published.
 
 ## Ingestion
-The deployed `funding-source-ingestion` Edge Function checks the caller's Supabase Auth identity and requires an organisation owner/admin or platform reviewer for manual calls. A separate Vault-held random secret authenticates the daily pg_cron invocation; the secret is never committed or exposed to the browser. The function queries the official Grants.gov `search2` API for posted and forecasted opportunities and supports allowlisted RSS feeds. Feed fetches use HTTPS allowlists, reject redirects, cap response size and item count, and write discoveries into the pending review queue. Grants.gov API data is attributed in the UI and is never automatically verified or published.
+The deployed `funding-source-ingestion` Edge Function checks the caller's Supabase Auth identity and requires an organisation owner/admin or platform reviewer for manual calls. A separate Vault-held random secret authenticates the daily pg_cron invocation; the secret is never committed or exposed to the browser. The function queries the official Grants.gov `search2` API for posted and forecasted opportunities and supports allowlisted RSS feeds. Feed fetches use HTTPS allowlists, reject redirects, cap response size and item count, and write discoveries into the pending review queue. The first full Grants.gov ingestion returned 1,348 records (848 new, 500 refreshed); all remain pending review.
+
+The separate `funding-review` Edge Function requires a platform role. Reviewers must confirm the official source and record evidence before creating a private verified opportunity. Publishers (or platform administrators) must explicitly publish verified records. Rejections retain review notes and reviewer identity; raw feed payloads are preserved.
 
 ## Deadline monitoring
 The database job runs daily at 08:00 EAT. It marks calls stale and unpublishes them after 30 days without verification, updates near-deadline status, and creates idempotent in-app reminder rows according to each member's lead-day preferences. Email delivery is not configured.
