@@ -18,7 +18,7 @@ function Dashboard(){
  const [title,T]=useState(""),[funder,F]=useState(""),[source,S]=useState(""),[deadline,D]=useState(""),[region,R]=useState("Kenya"),[sector,C]=useState("AI & Technology"),[amount,A]=useState("");
  const [eventTitle,ET]=useState(""),[eventDate,ED]=useState(""),[eventType,EV]=useState("internal_review"),[eventNotes,EN]=useState("");
  const [budgetQty,Q]=useState(1),[budgetUnit,U]=useState(1000),[contingency,K]=useState(5);
- const [ingestionBusy,IB]=useState(false),[platformRole,setPlatformRole]=useState<string|null>(null),[reviewItems,setReviewItems]=useState<any[]>([]),[privateVerified,setPrivateVerified]=useState<any[]>([]),[selectedReview,setSelectedReview]=useState<any|null>(null),[reviewBusy,setReviewBusy]=useState(false),[reviewReason,setReviewReason]=useState(""),[reviewDetails,setReviewDetails]=useState({funderName:"",deadline:"",currency:"USD",amountMin:"",amountMax:"",countries:"US",sectors:"",applicantTypes:"Private company",evidenceNote:"",confirmOfficialSource:true});
+ const [ingestionBusy,IB]=useState(false),[platformRole,setPlatformRole]=useState<string|null>(null),[reviewItems,setReviewItems]=useState<any[]>([]),[privateVerified,setPrivateVerified]=useState<any[]>([]),[selectedReview,setSelectedReview]=useState<any|null>(null),[reviewBusy,setReviewBusy]=useState(false),[reviewReason,setReviewReason]=useState(""),[reviewDetails,setReviewDetails]=useState({funderName:"",deadline:"",currency:"USD",amountMin:"",amountMax:"",countries:"US",sectors:"",applicantTypes:"",evidenceNote:"",confirmOfficialSource:true});
  async function loadCore(){
   setError("");
   const [g,p,s,src] = await Promise.all([
