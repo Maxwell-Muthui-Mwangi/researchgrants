@@ -29,6 +29,8 @@ jobs:
             fi
           fi
       - name: Dependency vulnerability report
-        run: npm audit --parseable || true
+        run: |
+          npm audit --json > audit.json || true
+          node -e "const a=require('./audit.json'); for (const [n,v] of Object.entries(a.vulnerabilities||{})) console.log(n + ' | ' + v.severity + ' | ' + v.range + ' | fix=' + JSON.stringify(v.fixAvailable))"
       - run: npm test
       - run: npm run build
