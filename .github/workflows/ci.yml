@@ -28,5 +28,7 @@ jobs:
               git push
             fi
           fi
+      - name: Dependency vulnerability report
+        run: npm audit --parseable || true
       - run: npm test
       - run: npm run build
