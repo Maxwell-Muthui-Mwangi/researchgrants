@@ -22,7 +22,7 @@ function Dashboard(){
  async function loadCore(){
   setError("");
   const [g,p,s,src] = await Promise.all([
-   supabase.from("funding_opportunities").select("id,title,summary,official_url,status,deadline_at,currency,amount_min,amount_max,sectors,eligible_countries,funders(name)").eq("publication_status","published").eq("verification_status","verified").in("status",["open","closing_soon"]).order("deadline_at",{ascending:true}),
+   supabase.from("funding_opportunities").select("id,title,summary,official_url,status,deadline_at,currency,amount_min,amount_max,sectors,eligible_countries,applicant_types,funders(name)").eq("publication_status","published").eq("verification_status","verified").in("status",["open","closing_soon"]).order("deadline_at",{ascending:true}),
    supabase.from("organisation_profiles").select("*").eq("organisation_id",organisation.id).maybeSingle(),
    supabase.from("funding_opportunity_suggestions").select("id,title,funder_name,official_url,deadline_at,review_status,created_at").eq("organisation_id",organisation.id).order("created_at",{ascending:false}).limit(20),
    supabase.from("funding_sources").select("id,name,source_type,directory_url,ingestion_enabled,last_checked_at,last_ingested_at").eq("active",true).order("trust_tier")
