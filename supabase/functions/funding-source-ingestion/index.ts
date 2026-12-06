@@ -72,21 +72,32 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "POST required" }, 405);
   const authHeader = req.headers.get("Authorization");
-  if (!authHeader?.startsWith("Bearer ")) return reply({ error: "Sign-in required" }, 401);
+  const cronSecret = req.headers.get("x-bgi-cron-secret");
   const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anon || !service) return reply({ error: "Server configuration incomplete" }, 500);
-  const userClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } });
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: authData, error: authError } = await userClient.auth.getUser(authHeader.slice(7));
-  if (authError || !authData.user) return reply({ error: "Invalid or expired session" }, 401);
-  const userId = authData.user.id;
-  const [{ data: platform }, { data: memberships }] = await Promise.all([
-    admin.from("platform_memberships").select("role").eq("user_id", userId).eq("status", "active").maybeSingle(),
-    admin.from("org_memberships").select("role").eq("user_id", userId).eq("status", "active"),
-  ]);
-  const allowed = ["platform_admin", "grant_reviewer"].includes(platform?.role ?? "") ||
-    (memberships ?? []).some((m) => ["owner", "admin"].includes(m.role));
-  if (!allowed) return reply({ error: "Organisation owner/admin or platform reviewer permission required" }, 403);
+
+  let userId: string | null = null;
+  let cronAuthorized = false;
+  if (cronSecret) {
+    const { data: validSecret, error: secretError } = await admin.rpc("is_valid_bgi_ingestion_secret", { p_secret: cronSecret });
+    cronAuthorized = !secretError && validSecret === true;
+  }
+
+  if (!cronAuthorized) {
+    if (!authHeader?.startsWith("Bearer ")) return reply({ error: "Sign-in or internal scheduler authentication required" }, 401);
+    const userClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await userClient.auth.getUser(authHeader.slice(7));
+    if (authError || !authData.user) return reply({ error: "Invalid or expired session" }, 401);
+    userId = authData.user.id;
+    const [{ data: platform }, { data: memberships }] = await Promise.all([
+      admin.from("platform_memberships").select("role").eq("user_id", userId).eq("status", "active").maybeSingle(),
+      admin.from("org_memberships").select("role").eq("user_id", userId).eq("status", "active"),
+    ]);
+    const allowed = ["platform_admin", "grant_reviewer"].includes(platform?.role ?? "") ||
+      (memberships ?? []).some((m) => ["owner", "admin"].includes(m.role));
+    if (!allowed) return reply({ error: "Organisation owner/admin or platform reviewer permission required" }, 403);
+  }
   const { data: sources, error: sourceError } = await admin.from("funding_sources")
     .select("id,name,source_type,feed_url,allowed_domains")
     .eq("active", true).eq("ingestion_enabled", true).in("source_type", ["rss", "api"]);
