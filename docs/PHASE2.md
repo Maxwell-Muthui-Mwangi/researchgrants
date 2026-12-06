@@ -15,7 +15,7 @@
 - Ingestion items are staged for human review, never automatically published.
 
 ## Ingestion
-The deployed `funding-source-ingestion` Edge Function checks the caller's Supabase Auth identity, requires an organisation owner/admin or platform reviewer, fetches only enabled RSS feeds over HTTPS, checks the host against the source's allowlist, rejects redirects, limits feed size and item count, and writes items into the pending review queue. No sources are enabled for RSS ingestion until an official feed URL is reviewed and configured.
+The deployed `funding-source-ingestion` Edge Function checks the caller's Supabase Auth identity and requires an organisation owner/admin or platform reviewer. It queries the official Grants.gov `search2` API for posted and forecasted opportunities and supports allowlisted RSS feeds. Feed fetches use HTTPS allowlists, reject redirects, cap response size and item count, and write discoveries into the pending review queue. Grants.gov API data is attributed in the UI and is never automatically verified or published.
 
 ## Deadline monitoring
 The database job runs daily at 08:00 EAT. It marks calls stale and unpublishes them after 30 days without verification, updates near-deadline status, and creates idempotent in-app reminder rows according to each member's lead-day preferences. Email delivery is not configured.
