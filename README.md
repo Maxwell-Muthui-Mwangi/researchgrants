@@ -12,7 +12,7 @@ Independent funding intelligence and grant operations platform for Ballershopke.
 - Grants.gov public search API plus RSS ingestion Edge Function, HTTPS host allowlists and a human review queue.
 - Eligibility assessment and priority data structures.
 - Funding calendar, alert preferences and in-app alert delivery records.
-- Daily deadline job at 08:00 Africa/Nairobi; marks stale verified calls private and queues reminders.
+- Daily Grants.gov source ingestion at 07:30 Africa/Nairobi; daily deadline job at 08:00 Africa/Nairobi. The ingestion scheduler authenticates through a Vault-held secret, and discovered records remain pending human review.
 - Budget calculator and architecture docs.
 
 ## Local development
