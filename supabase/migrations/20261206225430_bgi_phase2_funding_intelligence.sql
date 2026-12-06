@@ -39,3 +39,97 @@ do $$ declare t text; begin foreach t in array array['organisations','funders','
 
 do $$ declare t text; begin foreach t in array array['organisations','org_memberships','platform_memberships','organisation_profiles','funders','funding_sources','funding_opportunities','funding_requirements','source_verifications','ingestion_runs','funding_ingestion_items','eligibility_assessments','opportunity_priorities','funding_calendar_events','funding_alert_preferences','funding_alert_deliveries','audit_events'] loop execute format('alter table public.%I enable row level security',t); end loop; end $$;
 -- Policies are deliberately tenant-scoped; the live project's policy definitions are documented in docs/ARCHITECTURE.md.
+
+-- Tenant and platform access policies.
+create policy "members can read their organisations" on public.organisations for select to authenticated using((select private.is_org_member(id)));
+create policy "authenticated users can create their own organisation" on public.organisations for insert to authenticated with check(created_by=(select auth.uid()));
+create policy "organisation admins can update" on public.organisations for update to authenticated using((select private.has_org_role(id,array['owner','admin']))) with check((select private.has_org_role(id,array['owner','admin'])));
+create policy "members can read membership roster" on public.org_memberships for select to authenticated using((select private.is_org_member(organisation_id)));
+create policy "organisation admins update memberships" on public.org_memberships for update to authenticated using((select private.has_org_role(organisation_id,array['owner','admin']))) with check((select private.has_org_role(organisation_id,array['owner','admin'])));
+create policy "organisation admins remove memberships" on public.org_memberships for delete to authenticated using((select private.has_org_role(organisation_id,array['owner','admin'])));
+create policy "users can read own platform membership" on public.platform_memberships for select to authenticated using(user_id=(select auth.uid()));
+create policy "organisation members read profile" on public.organisation_profiles for select to authenticated using((select private.is_org_member(organisation_id)));
+create policy "organisation admins insert profile" on public.organisation_profiles for insert to authenticated with check((select private.has_org_role(organisation_id,array['owner','admin'])));
+create policy "organisation admins update profile" on public.organisation_profiles for update to authenticated using((select private.has_org_role(organisation_id,array['owner','admin']))) with check((select private.has_org_role(organisation_id,array['owner','admin'])));
+
+create policy "authenticated users read active funders" on public.funders for select to authenticated using(active or (select private.is_platform_operator()));
+create policy "platform admins insert funders" on public.funders for insert to authenticated with check((select private.is_platform_admin()));
+create policy "platform admins update funders" on public.funders for update to authenticated using((select private.is_platform_admin())) with check((select private.is_platform_admin()));
+create policy "platform admins delete funders" on public.funders for delete to authenticated using((select private.is_platform_admin()));
+create policy "authenticated users read active sources" on public.funding_sources for select to authenticated using(active or (select private.is_platform_operator()));
+create policy "platform admins insert sources" on public.funding_sources for insert to authenticated with check((select private.is_platform_admin()));
+create policy "platform admins update sources" on public.funding_sources for update to authenticated using((select private.is_platform_admin())) with check((select private.is_platform_admin()));
+create policy "platform admins delete sources" on public.funding_sources for delete to authenticated using((select private.is_platform_admin()));
+create policy "authenticated users read verified published opportunities" on public.funding_opportunities for select to authenticated using((publication_status='published' and verification_status='verified') or (select private.is_platform_operator()));
+create policy "platform admins insert opportunities" on public.funding_opportunities for insert to authenticated with check((select private.is_platform_admin()));
+create policy "platform admins update opportunities" on public.funding_opportunities for update to authenticated using((select private.is_platform_admin())) with check((select private.is_platform_admin()));
+create policy "platform admins delete opportunities" on public.funding_opportunities for delete to authenticated using((select private.is_platform_admin()));
+create policy "authenticated users read requirements for public calls" on public.funding_requirements for select to authenticated using(exists(select 1 from public.funding_opportunities o where o.id=opportunity_id and o.publication_status='published' and o.verification_status='verified') or (select private.is_platform_operator()));
+create policy "platform admins insert requirements" on public.funding_requirements for insert to authenticated with check((select private.is_platform_admin()));
+create policy "platform admins update requirements" on public.funding_requirements for update to authenticated using((select private.is_platform_admin())) with check((select private.is_platform_admin()));
+create policy "platform admins delete requirements" on public.funding_requirements for delete to authenticated using((select private.is_platform_admin()));
+create policy "platform operators read source verification history" on public.source_verifications for select to authenticated using((select private.is_platform_operator()));
+create policy "platform admins append source verification" on public.source_verifications for insert to authenticated with check((select private.is_platform_admin()));
+create policy "platform operators read ingestion runs" on public.ingestion_runs for select to authenticated using((select private.is_platform_operator()));
+create policy "platform admins insert ingestion runs" on public.ingestion_runs for insert to authenticated with check((select private.is_platform_admin()));
+create policy "platform admins update ingestion runs" on public.ingestion_runs for update to authenticated using((select private.is_platform_admin())) with check((select private.is_platform_admin()));
+create policy "platform admins delete ingestion runs" on public.ingestion_runs for delete to authenticated using((select private.is_platform_admin()));
+create policy "platform operators review ingestion queue" on public.funding_ingestion_items for select to authenticated using((select private.is_platform_operator()));
+create policy "platform admins review ingestion queue" on public.funding_ingestion_items for update to authenticated using((select private.is_platform_admin())) with check((select private.is_platform_admin()));
+
+create policy "members read eligibility assessments" on public.eligibility_assessments for select to authenticated using((select private.is_org_member(organisation_id)));
+create policy "members create own eligibility assessments" on public.eligibility_assessments for insert to authenticated with check((select private.is_org_member(organisation_id)) and assessed_by=(select auth.uid()));
+create policy "members read opportunity priorities" on public.opportunity_priorities for select to authenticated using((select private.is_org_member(organisation_id)));
+create policy "organisation admins insert priorities" on public.opportunity_priorities for insert to authenticated with check((select private.has_org_role(organisation_id,array['owner','admin'])));
+create policy "organisation admins update priorities" on public.opportunity_priorities for update to authenticated using((select private.has_org_role(organisation_id,array['owner','admin']))) with check((select private.has_org_role(organisation_id,array['owner','admin'])));
+create policy "organisation admins delete priorities" on public.opportunity_priorities for delete to authenticated using((select private.has_org_role(organisation_id,array['owner','admin'])));
+create policy "members read calendar" on public.funding_calendar_events for select to authenticated using((select private.is_org_member(organisation_id)));
+create policy "members create calendar events" on public.funding_calendar_events for insert to authenticated with check((select private.is_org_member(organisation_id)) and created_by=(select auth.uid()));
+create policy "event creator or admin updates calendar" on public.funding_calendar_events for update to authenticated using(created_by=(select auth.uid()) or (select private.has_org_role(organisation_id,array['owner','admin']))) with check((select private.is_org_member(organisation_id)));
+create policy "event creator or admin deletes calendar" on public.funding_calendar_events for delete to authenticated using(created_by=(select auth.uid()) or (select private.has_org_role(organisation_id,array['owner','admin'])));
+create policy "users manage own alert preferences" on public.funding_alert_preferences for all to authenticated using(user_id=(select auth.uid()) and (select private.is_org_member(organisation_id))) with check(user_id=(select auth.uid()) and (select private.is_org_member(organisation_id)));
+create policy "users read own alert deliveries" on public.funding_alert_deliveries for select to authenticated using(user_id=(select auth.uid()) and (select private.is_org_member(organisation_id)));
+create policy "platform operators read audit events" on public.audit_events for select to authenticated using((select private.is_platform_operator()) or (organisation_id is not null and (select private.has_org_role(organisation_id,array['owner','admin']))));
+create policy "members append own audit events" on public.audit_events for insert to authenticated with check(actor_user_id=(select auth.uid()) and organisation_id is not null and (select private.is_org_member(organisation_id)));
+
+grant select,insert,update on public.organisations to authenticated;
+grant select,insert,update,delete on public.org_memberships to authenticated;
+grant select on public.platform_memberships to authenticated;
+grant select,insert,update on public.organisation_profiles to authenticated;
+grant select,insert,update,delete on public.funders,public.funding_sources,public.funding_opportunities,public.funding_requirements,public.ingestion_runs to authenticated;
+grant select,insert on public.source_verifications to authenticated;
+grant select,update on public.funding_ingestion_items to authenticated;
+grant select,insert on public.eligibility_assessments to authenticated;
+grant select,insert,update,delete on public.opportunity_priorities to authenticated;
+grant select,insert,update,delete on public.funding_calendar_events to authenticated;
+grant select,insert,update,delete on public.funding_alert_preferences to authenticated;
+grant select on public.funding_alert_deliveries to authenticated;
+grant select,insert on public.audit_events to authenticated;
+
+insert into public.funders(name,slug,website_url,funder_type,headquarters_country,description) values
+('European Commission','european-commission','https://commission.europa.eu/','public','BE','Official European Commission funding programmes'),
+('United States Government Grants','us-government-grants','https://www.grants.gov/','government','US','Official US federal grants directory'),
+('UK Research and Innovation','ukri','https://www.ukri.org/','government','GB','UK public research and innovation funding'),
+('Wellcome','wellcome','https://wellcome.org/','foundation','GB','Global health research and innovation funder'),
+('National Institutes of Health','nih','https://www.nih.gov/','government','US','US biomedical and health research funding'),
+('National Science Foundation','nsf','https://www.nsf.gov/','government','US','US science and engineering research funding'),
+('International Development Research Centre','idrc','https://idrc-crdi.ca/','government','CA','International development research funding'),
+('Grand Challenges Canada','grand-challenges-canada','https://www.grandchallenges.ca/','foundation','CA','Global health innovation funding'),
+('Africa Research Excellence Fund','aref','https://www.africaresearchexcellencefund.org/','foundation','GB','Research capacity and funding for African researchers'),
+('National Research Fund Kenya','nrf-kenya','https://www.nrf.go.ke/','government','KE','Kenyan national research funding programmes'),
+('National Commission for Science, Technology and Innovation','nacosti','https://www.nacosti.go.ke/','government','KE','Kenya science, technology and innovation funding and calls')
+on conflict(slug) do update set website_url=excluded.website_url,description=excluded.description,updated_at=now();
+
+insert into public.funding_sources(name,organisation_name,source_type,directory_url,allowed_domains,country_scope,trust_tier,ingestion_enabled,active) values
+('EU Funding & Tenders Portal','European Commission','manual','https://ec.europa.eu/info/funding-tenders/opportunities/portal/','{ec.europa.eu}','{EU,GLOBAL}',1,false,true),
+('Grants.gov','US Government','api','https://www.grants.gov/','{grants.gov}','{US}',1,false,true),
+('UKRI Funding Finder','UK Research and Innovation','manual','https://www.ukri.org/opportunity/','{ukri.org}','{GB,GLOBAL}',1,false,true),
+('Wellcome Funding','Wellcome','manual','https://wellcome.org/research-funding','{wellcome.org}','{GLOBAL}',1,false,true),
+('NIH Funding Opportunities','National Institutes of Health','manual','https://grants.nih.gov/funding/index.htm','{nih.gov}','{US,GLOBAL}',1,false,true),
+('NSF Funding Search','National Science Foundation','manual','https://www.nsf.gov/funding/','{nsf.gov}','{US,GLOBAL}',1,false,true),
+('IDRC Funding','International Development Research Centre','manual','https://idrc-crdi.ca/en/funding','{idrc-crdi.ca}','{GLOBAL}',1,false,true),
+('Grand Challenges Canada','Grand Challenges Canada','manual','https://www.grandchallenges.ca/','{grandchallenges.ca}','{GLOBAL}',1,false,true),
+('Africa Research Excellence Fund','Africa Research Excellence Fund','manual','https://www.africaresearchexcellencefund.org/','{africaresearchexcellencefund.org}','{AFRICA}',1,false,true),
+('National Research Fund Kenya','National Research Fund Kenya','manual','https://www.nrf.go.ke/','{nrf.go.ke}','{KE}',1,false,true),
+('NACOSTI','National Commission for Science, Technology and Innovation','manual','https://www.nacosti.go.ke/','{nacosti.go.ke}','{KE}',1,false,true)
+on conflict do nothing;
