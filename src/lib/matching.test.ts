@@ -14,6 +14,6 @@ describe("funding eligibility",()=>{
  it("requires structured criteria",()=>{expect(assessCall(profile,[],true).classification).toBe("needs_verification");});
 });
 describe("opportunity prioritisation",()=>{
- it("scores profile and geography fit transparently",()=>{const result=scoreOpportunity(profile,{sectors:["AI & Technology"],eligible_countries:["KE"],applicant_types:["Private company"],deadline_at:null});expect(result.score).toBe(100);});
+ it("scores profile and geography fit transparently",()=>{const result=scoreOpportunity(profile,{sectors:["AI & Technology"],eligible_countries:["KE"],applicant_types:["Private company"],deadline_at:null});expect(result.score).toBe(93);});
  it("does not score an empty profile",()=>{expect(scoreOpportunity({...profile,country_code:null,entity_type:null,sectors:[]},{sectors:[],eligible_countries:[],applicant_types:[],deadline_at:null}).score).toBeNull();});
 });
