@@ -23,11 +23,11 @@ function nodeText(parent: Element, selector: string) {
   const node = parent.querySelector(selector);
   return node ? (node.getAttribute("href") || node.textContent || "").trim() : "";
 }
-async function ingestGrantsGov(admin: any, source: any, runId: string) {
+async function ingestGrantsGov(admin: any, source: any, runId: string, startedAt: string) {
   const endpoint = "https://api.grants.gov/v1/api/search2";
   if (!allowedHost(endpoint, source.allowed_domains ?? [])) throw new Error("Grants.gov API host is not allowlisted");
-  let seen = 0, added = 0, hitCount = 0;
-  const maxPages = 5, rows = 100;
+  let seen = 0, added = 0, updated = 0, hitCount = 0;
+  const maxPages = 20, rows = 100;
   for (let page = 0; page < maxPages; page++) {
     const startRecordNum = page * rows;
     const response = await fetch(endpoint, {
@@ -48,7 +48,7 @@ async function ingestGrantsGov(admin: any, source: any, runId: string) {
       if (!number || !title) continue;
       const officialUrl = `https://www.grants.gov/search-results-detail/${encodeURIComponent(number)}`;
       if (!allowedHost(officialUrl, source.allowed_domains ?? [])) continue;
-      const { error } = await admin.from("funding_ingestion_items").upsert({
+      const { data: saved, error } = await admin.from("funding_ingestion_items").upsert({
         source_id: source.id,
         external_id: number,
         title,
@@ -57,15 +57,18 @@ async function ingestGrantsGov(admin: any, source: any, runId: string) {
         published_at: item.openDate && !Number.isNaN(Date.parse(item.openDate)) ? new Date(item.openDate).toISOString() : null,
         raw_payload: item,
         last_seen_at: new Date().toISOString(),
-      }, { onConflict: "source_id,external_id" });
-      if (!error) added++;
+      }, { onConflict: "source_id,external_id" }).select("created_at").single();
+      if (!error && saved) {
+        if (Date.parse(saved.created_at) >= Date.parse(startedAt)) added++;
+        else updated++;
+      }
     }
     if (!items.length || startRecordNum + items.length >= hitCount) break;
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  await admin.from("ingestion_runs").update({ status: "succeeded", completed_at: new Date().toISOString(), items_seen: seen, items_added: added }).eq("id", runId);
+  await admin.from("ingestion_runs").update({ status: "succeeded", completed_at: new Date().toISOString(), items_seen: seen, items_added: added, items_updated: updated }).eq("id", runId);
   await admin.from("funding_sources").update({ last_ingested_at: new Date().toISOString(), last_checked_at: new Date().toISOString() }).eq("id", source.id);
-  return { source: source.name, status: "succeeded", itemsSeen: seen, newItems: added, totalAvailable: hitCount };
+  return { source: source.name, status: "succeeded", itemsSeen: seen, newItems: added, updatedItems: updated, totalAvailable: hitCount };
 }
 
 Deno.serve(async (req: Request) => {
@@ -107,12 +110,12 @@ Deno.serve(async (req: Request) => {
   const results = [];
   for (const source of sources) {
     const { data: run, error: runError } = await admin.from("ingestion_runs")
-      .insert({ source_id: source.id, initiated_by: userId, status: "running" }).select("id").single();
+      .insert({ source_id: source.id, initiated_by: userId, status: "running" }).select("id,started_at").single();
     if (runError || !run) { results.push({ source: source.name, status: "failed", reason: "Could not create run record" }); continue; }
     try {
       if (source.source_type === "api") {
         if (source.name !== "Grants.gov") throw new Error("No API adapter is registered for this source yet");
-        results.push(await ingestGrantsGov(admin, source, run.id));
+        results.push(await ingestGrantsGov(admin, source, run.id, run.started_at));
         continue;
       }
       if (!source.feed_url || !allowedHost(source.feed_url, source.allowed_domains ?? [])) throw new Error("Feed host is not HTTPS-allowlisted");
@@ -126,7 +129,7 @@ Deno.serve(async (req: Request) => {
       const doc = new DOMParser().parseFromString(xml, "text/xml");
       if (!doc || doc.querySelector("parsererror")) throw new Error("Feed XML could not be parsed");
       const entries = Array.from(doc.querySelectorAll("item, entry")).slice(0, 100);
-      let added = 0;
+      let added = 0, updated = 0;
       for (const entry of entries) {
         const title = nodeText(entry, "title").slice(0, 500);
         const rawLink = nodeText(entry, "link");
@@ -136,16 +139,19 @@ Deno.serve(async (req: Request) => {
         const publishedRaw = nodeText(entry, "pubDate, published, updated");
         const publishedAt = publishedRaw && !Number.isNaN(Date.parse(publishedRaw)) ? new Date(publishedRaw).toISOString() : null;
         if (!title || !externalId || !allowedHost(link, source.allowed_domains ?? [])) continue;
-        const { error } = await admin.from("funding_ingestion_items").upsert({
+        const { data: saved, error } = await admin.from("funding_ingestion_items").upsert({
           source_id: source.id, external_id: externalId, title, summary, canonical_url: link,
           published_at: publishedAt, raw_payload: { feed_title: title, feed_date: publishedRaw },
           last_seen_at: new Date().toISOString(),
-        }, { onConflict: "source_id,external_id" });
-        if (!error) added++;
+        }, { onConflict: "source_id,external_id" }).select("created_at").single();
+        if (!error && saved) {
+          if (Date.parse(saved.created_at) >= Date.parse(run.started_at)) added++;
+          else updated++;
+        }
       }
-      await admin.from("ingestion_runs").update({ status: "succeeded", completed_at: new Date().toISOString(), items_seen: entries.length, items_added: added }).eq("id", run.id);
+      await admin.from("ingestion_runs").update({ status: "succeeded", completed_at: new Date().toISOString(), items_seen: entries.length, items_added: added, items_updated: updated }).eq("id", run.id);
       await admin.from("funding_sources").update({ last_ingested_at: new Date().toISOString(), last_checked_at: new Date().toISOString() }).eq("id", source.id);
-      results.push({ source: source.name, status: "succeeded", itemsSeen: entries.length, newItems: added });
+      results.push({ source: source.name, status: "succeeded", itemsSeen: entries.length, newItems: added, updatedItems: updated });
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Unknown ingestion error";
       await admin.from("ingestion_runs").update({ status: "failed", completed_at: new Date().toISOString(), error_summary: reason.slice(0, 1000) }).eq("id", run.id);
