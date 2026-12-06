@@ -1,21 +1,49 @@
 # Ballershopke Grants Intelligence (BGI)
 
-Independent grants intelligence and grant operations workspace for Ballershopke. This repository is intentionally developed independently from MTS; later integration should use documented APIs and shared identity rather than coupling deployment.
+Independent funding intelligence and grant operations platform for Ballershopke. The application is deliberately separate from MTS today; later integration will use versioned APIs and an identity adapter.
 
-## Initial foundation
-React + TypeScript + Vite frontend; responsive dashboard; user-entered grant opportunity register; source URL capture; explicit unverified state; eligibility and budget utilities; empty states instead of fabricated funding records.
+## Current implementation
+- React, TypeScript and Vite frontend.
+- Supabase PostgreSQL project with organisation tenancy, Auth, RLS and a source-backed funding registry.
+- 18 public tables; RLS enabled on every application table.
+- 11 funder records and 11 official source directories seeded (directories are not live grant calls).
+- Organisation onboarding and profile persistence.
+- Verified opportunity register and private organisation-level opportunity suggestions.
+- RSS ingestion Edge Function with HTTPS host allowlists and a human review queue.
+- Eligibility assessment and priority data structures.
+- Funding calendar, alert preferences and in-app alert delivery records.
+- Daily deadline job at 08:00 Africa/Nairobi; marks stale verified calls private and queues reminders.
+- Budget calculator and architecture docs.
 
-## Run locally
+## Local development
 ```bash
 npm install
 npm run dev
+npm test
+npm run build
 ```
 
-## Current limitations
-No production authentication, durable backend, live grant ingestion, secure document vault, proposal AI, reminders, or award workflow is connected yet. Opportunity records in the starter UI are in-memory only. Do not enter confidential data. No demo opportunities are represented as real funding calls.
+Copy `.env.example` to `.env.local` if deploying to a different environment. The published project URL and publishable key are public client configuration. Never put a service-role key, database password or other secret in a `VITE_*` variable.
 
-## Roadmap
-Authentication and organisation tenancy; PostgreSQL/Supabase RLS; source-verified grants discovery; organisation readiness; eligibility; project incubator; proposal studio; budgets; compliance vault; application pipeline; funder CRM; partnerships; awards and reporting; separate feature-flagged grant-maker operations; later MTS integration through versioned APIs.
+## Supabase project
+Project ref: `rdoclazepilepnobspgx` (eu-west-2). The project is provisioned and healthy. Database migrations are applied to the hosted project; matching migration files live under `supabase/migrations`.
 
-## Integrity
-Never fabricate opportunities, funders, deadlines, award sizes or eligibility. Store official source URLs and verification timestamps. Missing evidence is unknown, not eligible. AI proposals require human review. Grant awards and disbursements require authorised human approval.
+## Ingestion and verification
+The ingestion function accepts authenticated organisation owners/admins and platform reviewers. It only reads enabled RSS sources whose HTTPS host is explicitly allowlisted. New items enter `funding_ingestion_items` with `pending_review`; they are never automatically verified or published. The initial directory sources are manual and ingestion is disabled until an official RSS feed is checked and configured.
+
+## Security and integrity
+- Organisation-scoped data is protected with Postgres RLS.
+- Platform publishing/review permissions are separate from applicant organisation roles.
+- No user metadata claims are used for authorization.
+- The browser uses only the publishable key; privileged service credentials stay in Edge Function environment variables.
+- Unknown eligibility evidence is not treated as a pass.
+- Only verified and published opportunities appear in the applicant directory.
+- Daily deadline alerts are in-app only; email delivery requires provider configuration.
+- Grant awards are never guaranteed; all applications and awards require human review.
+
+## Remaining production setup
+- Create/sign in to the first BGI account and create the Ballershopke organisation workspace.
+- Assign the initial platform administrator to the intended account using a controlled owner-level SQL operation after sign-up.
+- Configure at least one official RSS feed and allowlisted domain; until then the ingestion function correctly reports no active feeds.
+- Configure email SMTP, auth redirect allowlists, and deployment environment variables for the production hostname.
+- Run the full browser QA, RLS tenant-isolation tests and GitHub Actions CI before public launch.
