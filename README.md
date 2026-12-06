@@ -9,7 +9,7 @@ Independent funding intelligence and grant operations platform for Ballershopke.
 - 11 funder records and 11 official source directories seeded (directories are not live grant calls).
 - Organisation onboarding and profile persistence.
 - Verified opportunity register and private organisation-level opportunity suggestions.
-- RSS ingestion Edge Function with HTTPS host allowlists and a human review queue.
+- Grants.gov public search API plus RSS ingestion Edge Function, HTTPS host allowlists and a human review queue.
 - Eligibility assessment and priority data structures.
 - Funding calendar, alert preferences and in-app alert delivery records.
 - Daily deadline job at 08:00 Africa/Nairobi; marks stale verified calls private and queues reminders.
