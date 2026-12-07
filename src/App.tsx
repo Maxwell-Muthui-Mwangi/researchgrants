@@ -95,7 +95,8 @@ function Module({page}:{page:string}){
  const [projects,setProjects]=useState<any[]>([]);
  const [selected,setSelected]=useState<any|null>(null);
  const [opportunities,setOpportunities]=useState<any[]>([]);
- const [proposals,setProposals]=useState<any[]>([]);\n const [matches,setMatches]=useState<any[]>([]);\n const [evaluation,setEvaluation]=useState<any|null>(null);
+ const [proposals,setProposals]=useState<any[]>([]);
+ const [matches,setMatches]=useState<any[]>([]);\n const [evaluation,setEvaluation]=useState<any|null>(null);
  const [budget,setBudget]=useState<any[]>([]);
  const [partners,setPartners]=useState<any[]>([]);
  const [evidence,setEvidence]=useState<any[]>([]);
@@ -132,7 +133,8 @@ function Module({page}:{page:string}){
   ]);
   for(const x of [pr,b,pa,e,r,m])if(x.error)setError(x.error.message);
   setProposals(pr.data??[]);setMatches(m.data??[]);setBudget(b.data??[]);setPartners(pa.data??[]);setEvidence(e.data??[]);setReadiness(r.data??[]);
-  if(pr.data?.[0])setProposal({title:pr.data[0].title,executive_summary:pr.data[0].executive_summary,need_statement:pr.data[0].need_statement,approach:pr.data[0].approach,implementation_plan:pr.data[0].implementation_plan,monitoring_evaluation:pr.data[0].monitoring_evaluation,sustainability:pr.data[0].sustainability,organisational_capacity:pr.data[0].organisational_capacity,risk_management:pr.data[0].risk_management});\n  setToc({impact:project.theory_of_change?.impact??"",outcomes:(project.theory_of_change?.outcomes??[]).join("\n"),outputs:(project.theory_of_change?.outputs??[]).join("\n"),activities:(project.theory_of_change?.activities??[]).join("\n"),assumptions:(project.theory_of_change?.assumptions??[]).join("\n"),risks:(project.theory_of_change?.risks??[]).join("\n"),indicators:(project.indicators??[]).join("\n")});
+  if(pr.data?.[0])setProposal({title:pr.data[0].title,executive_summary:pr.data[0].executive_summary,need_statement:pr.data[0].need_statement,approach:pr.data[0].approach,implementation_plan:pr.data[0].implementation_plan,monitoring_evaluation:pr.data[0].monitoring_evaluation,sustainability:pr.data[0].sustainability,organisational_capacity:pr.data[0].organisational_capacity,risk_management:pr.data[0].risk_management});
+  setToc({impact:project.theory_of_change?.impact??"",outcomes:(project.theory_of_change?.outcomes??[]).join("\n"),outputs:(project.theory_of_change?.outputs??[]).join("\n"),activities:(project.theory_of_change?.activities??[]).join("\n"),assumptions:(project.theory_of_change?.assumptions??[]).join("\n"),risks:(project.theory_of_change?.risks??[]).join("\n"),indicators:(project.indicators??[]).join("\n")});
   setLoading(false);
  }
  useEffect(()=>{if(["Projects","Proposal studio","Budget builder","Partnerships","Compliance vault","Applications"].includes(page))void loadProjects();},[page,organisation.id]);
