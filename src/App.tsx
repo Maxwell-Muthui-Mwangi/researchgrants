@@ -96,7 +96,8 @@ function Module({page}:{page:string}){
  const [selected,setSelected]=useState<any|null>(null);
  const [opportunities,setOpportunities]=useState<any[]>([]);
  const [proposals,setProposals]=useState<any[]>([]);
- const [matches,setMatches]=useState<any[]>([]);\n const [evaluation,setEvaluation]=useState<any|null>(null);
+ const [matches,setMatches]=useState<any[]>([]);
+ const [evaluation,setEvaluation]=useState<any|null>(null);
  const [budget,setBudget]=useState<any[]>([]);
  const [partners,setPartners]=useState<any[]>([]);
  const [evidence,setEvidence]=useState<any[]>([]);
