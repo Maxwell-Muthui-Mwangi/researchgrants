@@ -130,7 +130,8 @@ function Module({page}:{page:string}){
    supabase.from("project_budget_lines").select("*").eq("project_id",project.id).order("created_at"),
    supabase.from("project_partners").select("*").eq("project_id",project.id).order("created_at"),
    supabase.from("project_evidence").select("*").eq("project_id",project.id).order("created_at"),
-   supabase.from("project_readiness_checks").select("*").eq("project_id",project.id)
+   supabase.from("project_readiness_checks").select("*").eq("project_id",project.id),
+   supabase.from("project_opportunity_matches").select("*,funding_opportunities(title,official_url,deadline_at)").eq("project_id",project.id).order("score",{ascending:false})
   ]);
   for(const x of [pr,b,pa,e,r,m])if(x.error)setError(x.error.message);
   setProposals(pr.data??[]);setMatches(m.data??[]);setBudget(b.data??[]);setPartners(pa.data??[]);setEvidence(e.data??[]);setReadiness(r.data??[]);
@@ -182,8 +183,8 @@ function Module({page}:{page:string}){
  }
  async function evaluateDraft(){
   if(!selected){setError("Select a project first.");return;}
-  const criteria=[["Need and problem clarity",proposal.need_statement,20],["Methodology and feasibility",proposal.approach,20],["Implementation plan",proposal.implementation_plan,15],["Monitoring and measurable results",proposal.monitoring_evaluation,15],["Sustainability",proposal.sustainability,10],["Organisational capacity",proposal.organisational_capacity,10],["Risk management",proposal.risk_management,10]];
-  const rubric=criteria.map(([label,value,weight])=>({criterion:label,weight,score:String(value).trim().length>=100?Number(weight):String(value).trim().length>=30?Number(weight)*0.5:0,comment:String(value).trim().length>=100?"Substantive draft text recorded.":String(value).trim().length>=30?"Expand this section with specific evidence and measurable detail.":"Section is missing or too brief."}));
+  const criteria:{label:string;value:string;weight:number}[]=[{label:"Need and problem clarity",value:proposal.need_statement,weight:20},{label:"Methodology and feasibility",value:proposal.approach,weight:20},{label:"Implementation plan",value:proposal.implementation_plan,weight:15},{label:"Monitoring and measurable results",value:proposal.monitoring_evaluation,weight:15},{label:"Sustainability",value:proposal.sustainability,weight:10},{label:"Organisational capacity",value:proposal.organisational_capacity,weight:10},{label:"Risk management",value:proposal.risk_management,weight:10}];
+  const rubric=criteria.map(({label,value,weight})=>({criterion:label,weight,score:value.trim().length>=100?weight:value.trim().length>=30?weight*0.5:0,comment:value.trim().length>=100?"Substantive draft text recorded.":value.trim().length>=30?"Expand this section with specific evidence and measurable detail.":"Section is missing or too brief."}));
   const score=Math.round(rubric.reduce((n,x)=>n+Number(x.score),0));
   const gaps=rubric.filter(x=>x.score<x.weight).map(x=>x.criterion+": "+x.comment);
   const strengths=rubric.filter(x=>x.score===x.weight).map(x=>x.criterion);
