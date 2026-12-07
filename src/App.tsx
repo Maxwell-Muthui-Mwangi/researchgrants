@@ -90,5 +90,129 @@ function Dashboard(){
   <Module page={page}/>}
  </div></main></div>;
 }
-function Module({page}:{page:string}){const map:Record<string,string[]>={"Applications":["Application stages and submission tracking","Internal review and approval gates","Funder clarification and decision history"],"Projects":["Problem definition and beneficiary needs","Theory of change, outputs and outcomes","Activities, milestones, risks and sustainability"],"Proposal studio":["Structured proposal sections and version history","Evidence-linked organisational capacity","Monitoring, evaluation and learning plan"],"Compliance vault":["Private evidence catalogue and expiry tracking","Registration, tax, finance and policy records","Secure uploads will use private object storage"],"Partnerships":["Partner directory and capability matrix","Consortium roles and commitment letters","Due diligence and collaboration history"],"Awards & reporting":["Award agreements and reporting calendar","Milestones, deliverables and expenditure","Outcome evidence and close-out"],"Analytics":["Pipeline conversion and completed-decision win rate","Requested versus awarded funding","Sector, geography and funder analysis"]};return <><div className="heading"><div><label>BGI WORKSPACE</label><h1>{page}</h1><p>Foundation for accountable funding operations.</p></div></div><div className="columns"><section className="panel"><h3>{page}</h3>{(map[page]||["Workspace configuration","Role-based permissions and audit history","Production integration pending"]).map(x=><div className="step"><CheckCircle2 size={16}/><b>{x}</b></div>)}</section><section className="panel"><ShieldCheck size={25}/><h3>Integrity and governance</h3><p className="muted">No fabricated grants, eligibility, impact or award claims. Grant-maker decisions require independent review and authorised human approval.</p></section></div></>}
+function Module({page}:{page:string}){
+ const {organisation,userId}=useOrgContext();
+ const [projects,setProjects]=useState<any[]>([]);
+ const [selected,setSelected]=useState<any|null>(null);
+ const [opportunities,setOpportunities]=useState<any[]>([]);
+ const [proposals,setProposals]=useState<any[]>([]);
+ const [budget,setBudget]=useState<any[]>([]);
+ const [partners,setPartners]=useState<any[]>([]);
+ const [evidence,setEvidence]=useState<any[]>([]);
+ const [readiness,setReadiness]=useState<any[]>([]);
+ const [loading,setLoading]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const [draft,setDraft]=useState({title:"",problem_statement:"",target_beneficiaries:"",geography:"Kenya",sectors:"AI & Technology, Education",concept_summary:"",sustainability_plan:""});
+ const [toc,setToc]=useState({impact:"",outcomes:"",outputs:"",activities:"",assumptions:"",risks:"",indicators:""});
+ const [proposal,setProposal]=useState({title:"",executive_summary:"",need_statement:"",approach:"",implementation_plan:"",monitoring_evaluation:"",sustainability:"",organisational_capacity:"",risk_management:""});
+ const [line,setLine]=useState({category:"Personnel",description:"",quantity:"1",unit:"month",unit_cost:"0",currency:"USD",justification:""});
+ const [partner,setPartner]=useState({partner_name:"",country_code:"KE",website_url:"",capability:"",proposed_role:""});
+ const [proof,setProof]=useState({claim:"",evidence_title:"",evidence_url:"",evidence_type:"document",notes:""});
+ const [evalNote,setEvalNote]=useState("");
+ const [readinessLabels,setReadinessLabels]=useState(["Problem and beneficiary evidence","Theory of Change and measurable indicators","Implementation team and governance","Detailed costed budget","Official source and funder eligibility checked","Partner commitments and due diligence","Safeguarding, ethics and risk controls","Monitoring, evaluation and learning plan","Sustainability and exit strategy","Required legal and financial documents"]);
+ async function loadProjects(){
+  setLoading(true);setError("");
+  const [p,g]=await Promise.all([
+   supabase.from("funding_projects").select("*").eq("organisation_id",organisation.id).order("updated_at",{ascending:false}),
+   supabase.from("funding_opportunities").select("id,title,summary,official_url,deadline_at,sectors,eligible_countries,applicant_types,currency,amount_min").eq("verification_status","verified").eq("publication_status","published").in("status",["open","closing_soon"])
+  ]);
+  if(p.error)setError(p.error.message);else{setProjects(p.data??[]);if(selected){const fresh=(p.data??[]).find(x=>x.id===selected.id);if(fresh)setSelected(fresh);}}
+  if(g.error)setError(g.error.message);else setOpportunities(g.data??[]);
+  setLoading(false);
+ }
+ async function loadProjectDetails(project:any){
+  setSelected(project);setLoading(true);
+  const [pr,b,pa,e,r]=await Promise.all([
+   supabase.from("project_proposals").select("*").eq("project_id",project.id).order("version",{ascending:false}),
+   supabase.from("project_budget_lines").select("*").eq("project_id",project.id).order("created_at"),
+   supabase.from("project_partners").select("*").eq("project_id",project.id).order("created_at"),
+   supabase.from("project_evidence").select("*").eq("project_id",project.id).order("created_at"),
+   supabase.from("project_readiness_checks").select("*").eq("project_id",project.id)
+  ]);
+  for(const x of [pr,b,pa,e,r])if(x.error)setError(x.error.message);
+  setProposals(pr.data??[]);setBudget(b.data??[]);setPartners(pa.data??[]);setEvidence(e.data??[]);setReadiness(r.data??[]);
+  setToc({impact:project.theory_of_change?.impact??"",outcomes:(project.theory_of_change?.outcomes??[]).join("\n"),outputs:(project.theory_of_change?.outputs??[]).join("\n"),activities:(project.theory_of_change?.activities??[]).join("\n"),assumptions:(project.theory_of_change?.assumptions??[]).join("\n"),risks:(project.theory_of_change?.risks??[]).join("\n"),indicators:(project.indicators??[]).join("\n")});
+  setLoading(false);
+ }
+ useEffect(()=>{if(["Projects","Proposal studio","Budget builder","Partnerships","Compliance vault","Applications"].includes(page))void loadProjects();},[page,organisation.id]);
+ async function saveProject(e:FormEvent){
+  e.preventDefault();setLoading(true);setError("");setNotice("");
+  const slug=draft.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,70)+"-"+Date.now().toString().slice(-5);
+  const {data,error}=await supabase.from("funding_projects").insert({organisation_id:organisation.id,created_by:userId,title:draft.title,slug,problem_statement:draft.problem_statement,target_beneficiaries:draft.target_beneficiaries,geography:draft.geography,sectors:draft.sectors.split(",").map(x=>x.trim()).filter(Boolean),concept_summary:draft.concept_summary,sustainability_plan:draft.sustainability_plan}).select("*").single();
+  if(error)setError(error.message);else{setDraft({title:"",problem_statement:"",target_beneficiaries:"",geography:"Kenya",sectors:"AI & Technology, Education",concept_summary:"",sustainability_plan:""});setNotice("Project concept saved to the organisation workspace.");await loadProjects();await loadProjectDetails(data);}
+  setLoading(false);
+ }
+ function generateConcept(){
+  if(!draft.title.trim()||!draft.problem_statement.trim()||!draft.target_beneficiaries.trim()){setError("Add a project title, problem and target beneficiaries first.");return;}
+  setDraft(v=>({...v,concept_summary:`Project: ${v.title}. The initiative addresses ${v.problem_statement} for ${v.target_beneficiaries} in ${v.geography}. It will combine ${v.sectors} with a measurable delivery model, baseline assessment, implementation milestones and independent outcome tracking. The final design must be validated with beneficiaries and aligned to the selected funder's published eligibility and evaluation criteria.`}));
+  setNotice("A structured first-draft concept was generated. Validate every claim and assumption with your team.");
+ }
+ async function saveTheory(){
+  if(!selected)return;setLoading(true);
+  const lines=(v:string)=>v.split("\n").map(x=>x.trim()).filter(Boolean);
+  const theory={impact:toc.impact,outcomes:lines(toc.outcomes),outputs:lines(toc.outputs),activities:lines(toc.activities),assumptions:lines(toc.assumptions),risks:lines(toc.risks)};
+  const {error}=await supabase.from("funding_projects").update({theory_of_change:theory,indicators:lines(toc.indicators),updated_at:new Date().toISOString()}).eq("id",selected.id);
+  if(error)setError(error.message);else{setNotice("Theory of Change and indicators saved.");await loadProjects();}
+  setLoading(false);
+ }
+ async function matchCalls(){
+  if(!selected)return;setLoading(true);setError("");
+  const sectors=selected.sectors??[];
+  const rows=opportunities.map(o=>{
+   const sectorFit=o.sectors?.length?(sectors.some((s:string)=>o.sectors.some((v:string)=>v.toLowerCase()===s.toLowerCase()))?35:0):18;
+   const geographyFit=o.eligible_countries?.length?(o.eligible_countries.some((c:string)=>["GLOBAL","AFRICA","WORLDWIDE","KE"].includes(c.toUpperCase()))?30:0):15;
+   const runway=o.deadline_at?((new Date(o.deadline_at).getTime()-Date.now())/86400000):30;
+   const timeFit=runway<0?0:runway<7?2:runway<14?5:15;
+   const score=Math.min(100,sectorFit+geographyFit+timeFit+20);
+   return {organisation_id:organisation.id,project_id:selected.id,opportunity_id:o.id,score,component_scores:{sector_fit:sectorFit,geography_fit:geographyFit,preparation_runway:timeFit,applicant_type_review:20},rationale:"Rule-based preliminary fit using recorded sectors, Kenya/global geography and preparation runway. Applicant type and all mandatory criteria still require manual eligibility review."};
+  }).sort((a,b)=>b.score-a.score).slice(0,30);
+  if(rows.length){const {error}=await supabase.from("project_opportunity_matches").upsert(rows,{onConflict:"project_id,opportunity_id"});if(error)setError(error.message);else setNotice(`Compared ${rows.length} published opportunities. Review mandatory criteria before pursuing any call.`);}
+  setLoading(false);
+ }
+ async function createProposal(){
+  if(!selected)return;setLoading(true);
+  const next=(proposals[0]?.version??0)+1;
+  const {data,error}=await supabase.from("project_proposals").insert({organisation_id:organisation.id,project_id:selected.id,title:proposal.title||selected.title,version:next,...proposal,created_by:userId}).select("*").single();
+  if(error)setError(error.message);else{setProposals([data,...proposals]);setNotice(`Proposal draft version ${next} created.`);}
+  setLoading(false);
+ }
+ async function addBudgetLine(e:FormEvent){
+  e.preventDefault();if(!selected)return;setLoading(true);
+  const {data,error}=await supabase.from("project_budget_lines").insert({organisation_id:organisation.id,project_id:selected.id,...line,quantity:Number(line.quantity),unit_cost:Number(line.unit_cost)}).select("*").single();
+  if(error)setError(error.message);else{setBudget([...budget,data]);setLine({...line,description:"",unit_cost:"0",justification:""});setNotice("Budget line saved. Check funder cost eligibility before submission.");}
+  setLoading(false);
+ }
+ async function addPartner(e:FormEvent){
+  e.preventDefault();if(!selected)return;setLoading(true);
+  const {data,error}=await supabase.from("project_partners").insert({organisation_id:organisation.id,project_id:selected.id,...partner}).select("*").single();
+  if(error)setError(error.message);else{setPartners([...partners,data]);setPartner({partner_name:"",country_code:"KE",website_url:"",capability:"",proposed_role:""});setNotice("Potential consortium partner recorded; due diligence remains outstanding.");}
+  setLoading(false);
+ }
+ async function addEvidence(e:FormEvent){
+  e.preventDefault();if(!selected)return;setLoading(true);
+  const {data,error}=await supabase.from("project_evidence").insert({organisation_id:organisation.id,project_id:selected.id,...proof}).select("*").single();
+  if(error)setError(error.message);else{setEvidence([...evidence,data]);setProof({claim:"",evidence_title:"",evidence_url:"",evidence_type:"document",notes:""});setNotice("Evidence reference saved as unverified.");}
+  setLoading(false);
+ }
+ async function saveReadiness(){
+  if(!selected)return;setLoading(true);
+  const rows=readinessLabels.map((label,i)=>({organisation_id:organisation.id,project_id:selected.id,check_key:"check_"+(i+1),label,status:readiness.find(x=>x.label===label)?.status??"missing",evidence_note:readiness.find(x=>x.label===label)?.evidence_note??"",checked_by:userId,checked_at:new Date().toISOString()}));
+  const {error}=await supabase.from("project_readiness_checks").upsert(rows,{onConflict:"project_id,check_key"});
+  if(error)setError(error.message);else{setNotice("Submission-readiness checklist saved.");const {data}=await supabase.from("project_readiness_checks").select("*").eq("project_id",selected.id);setReadiness(data??[]);}
+  setLoading(false);
+ }
+ const total=budget.reduce((n,x)=>n+Number(x.quantity)*Number(x.unit_cost),0);
+ const conceptForm=<form className="panel form" onSubmit={saveProject}><h3>New project concept</h3><div className="formgrid"><label>Project title<input required value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label><label>Geography<input value={draft.geography} onChange={e=>setDraft({...draft,geography:e.target.value})}/></label><label>Problem statement<textarea required rows={3} value={draft.problem_statement} onChange={e=>setDraft({...draft,problem_statement:e.target.value})}/></label><label>Target beneficiaries<input required value={draft.target_beneficiaries} onChange={e=>setDraft({...draft,target_beneficiaries:e.target.value})}/></label><label>Sectors<input value={draft.sectors} onChange={e=>setDraft({...draft,sectors:e.target.value})}/></label><label>Sustainability approach<input value={draft.sustainability_plan} onChange={e=>setDraft({...draft,sustainability_plan:e.target.value})}/></label><label className="wide">Concept summary<textarea rows={4} value={draft.concept_summary} onChange={e=>setDraft({...draft,concept_summary:e.target.value})}/></label></div><div className="action-row"><button type="button" className="secondary" onClick={generateConcept}>Generate first-draft concept <Sparkles size={14}/></button><button className="primary" disabled={loading}>Save project concept</button></div></form>;
+ const projectPicker=<section className="panel"><div className="tabletitle"><b>Your project portfolio</b><small>{projects.length} projects</small></div>{projects.length===0?<p className="muted">Create your first project concept to unlock matching, proposals and readiness tools.</p>:<div className="project-list">{projects.map(p=><button key={p.id} className={selected?.id===p.id?"project-card selected":"project-card"} onClick={()=>void loadProjectDetails(p)}><b>{p.title}</b><small>{p.geography} · {p.status}</small><span>{p.sectors?.join(" · ")}</span></button>)}</div>}</section>;
+ const theoryPanel=selected&&<section className="panel form"><h3>Theory of Change</h3><div className="formgrid"><label>Long-term impact<textarea rows={2} value={toc.impact} onChange={e=>setToc({...toc,impact:e.target.value})}/></label><label>Outcomes (one per line)<textarea rows={3} value={toc.outcomes} onChange={e=>setToc({...toc,outcomes:e.target.value})}/></label><label>Outputs (one per line)<textarea rows={3} value={toc.outputs} onChange={e=>setToc({...toc,outputs:e.target.value})}/></label><label>Activities (one per line)<textarea rows={3} value={toc.activities} onChange={e=>setToc({...toc,activities:e.target.value})}/></label><label>Indicators (one per line)<textarea rows={3} value={toc.indicators} onChange={e=>setToc({...toc,indicators:e.target.value})}/></label><label>Assumptions (one per line)<textarea rows={3} value={toc.assumptions} onChange={e=>setToc({...toc,assumptions:e.target.value})}/></label><label>Risks (one per line)<textarea rows={3} value={toc.risks} onChange={e=>setToc({...toc,risks:e.target.value})}/></label></div><button className="primary" disabled={loading} onClick={()=>void saveTheory()}>Save Theory of Change</button></section>;
+ const matchPanel=selected&&<section className="panel"><div className="tabletitle"><b>Grant-to-project matching</b><button className="secondary" disabled={loading} onClick={()=>void matchCalls()}>Run matching <Target size={14}/></button></div><p className="muted">Compares project sectors, geography and time remaining against verified published opportunities. It is a shortlist, not an eligibility verdict.</p><div className="scroll"><table><thead><tr><th>Opportunity</th><th>Deadline</th><th>Preliminary fit</th></tr></thead><tbody>{opportunities.slice(0,15).map(o=><tr key={o.id}><td><b>{o.title}</b><small>{o.eligible_countries?.join(", ")||"Region not specified"}</small></td><td>{o.deadline_at?new Date(o.deadline_at).toLocaleDateString():"Not recorded"}</td><td>Run matching to calculate</td></tr>)}</tbody></table></div></section>;
+ const budgetPanel=selected&&<section className="panel form"><h3>Budget intelligence · {cash(total,line.currency)}</h3><form onSubmit={addBudgetLine}><div className="formgrid"><label>Cost category<input required value={line.category} onChange={e=>setLine({...line,category:e.target.value})}/></label><label>Description<input required value={line.description} onChange={e=>setLine({...line,description:e.target.value})}/></label><label>Quantity<input type="number" min="0" step=".001" value={line.quantity} onChange={e=>setLine({...line,quantity:e.target.value})}/></label><label>Unit<input value={line.unit} onChange={e=>setLine({...line,unit:e.target.value})}/></label><label>Unit cost<input type="number" min="0" step=".01" value={line.unit_cost} onChange={e=>setLine({...line,unit_cost:e.target.value})}/></label><label>Currency<input maxLength={3} value={line.currency} onChange={e=>setLine({...line,currency:e.target.value.toUpperCase()})}/></label><label>Justification<input value={line.justification} onChange={e=>setLine({...line,justification:e.target.value})}/></label></div><button className="primary" disabled={loading}>Add budget line</button></form>{budget.map(b=><div className="step"><b>{b.category}: {b.description}</b><span>{b.quantity} {b.unit} × {cash(Number(b.unit_cost),b.currency)}</span><span>{cash(Number(b.quantity)*Number(b.unit_cost),b.currency)}</span></div>)}</section>;
+ const partnerPanel=selected&&<section className="panel form"><h3>Consortium builder</h3><form onSubmit={addPartner}><div className="formgrid"><label>Partner organisation<input required value={partner.partner_name} onChange={e=>setPartner({...partner,partner_name:e.target.value})}/></label><label>Country code<input maxLength={2} value={partner.country_code} onChange={e=>setPartner({...partner,country_code:e.target.value.toUpperCase()})}/></label><label>Website<input type="url" value={partner.website_url} onChange={e=>setPartner({...partner,website_url:e.target.value})}/></label><label>Capability<input value={partner.capability} onChange={e=>setPartner({...partner,capability:e.target.value})}/></label><label>Proposed role<input value={partner.proposed_role} onChange={e=>setPartner({...partner,proposed_role:e.target.value})}/></label></div><button className="primary" disabled={loading}>Add potential partner</button></form>{partners.map(p=><div className="step"><b>{p.partner_name}</b><span>{p.country_code} · {p.proposed_role||"Role to define"}</span><span className="tag">{p.due_diligence_status.replaceAll("_"," ")}</span></div>)}</section>;
+ const evidencePanel=selected&&<section className="panel form"><h3>Evidence engine</h3><form onSubmit={addEvidence}><div className="formgrid"><label>Proposal claim<input required value={proof.claim} onChange={e=>setProof({...proof,claim:e.target.value})}/></label><label>Evidence title<input required value={proof.evidence_title} onChange={e=>setProof({...proof,evidence_title:e.target.value})}/></label><label>Evidence URL<input type="url" value={proof.evidence_url} onChange={e=>setProof({...proof,evidence_url:e.target.value})}/></label><label>Evidence type<select value={proof.evidence_type} onChange={e=>setProof({...proof,evidence_type:e.target.value})}>{["document","dataset","website","report","financial_record","other"].map(x=><option>{x}</option>)}</select></label><label>Notes<input value={proof.notes} onChange={e=>setProof({...proof,notes:e.target.value})}/></label></div><button className="primary" disabled={loading}>Link evidence</button></form>{evidence.map(x=><div className="step"><b>{x.claim}</b><span>{x.evidence_title}</span><span className="tag">{x.verification_status}</span></div>)}</section>;
+ const readinessPanel=selected&&<section className="panel"><div className="tabletitle"><b>Submission readiness</b><button className="secondary" onClick={()=>void saveReadiness()}>Save checklist</button></div>{readinessLabels.map((label,i)=><label className="readiness-row">{label}<select value={readiness.find(x=>x.label===label)?.status??"missing"} onChange={e=>setReadiness(prev=>[...prev.filter(x=>x.label!==label),{label,status:e.target.value}])}><option value="missing">Missing</option><option value="in_progress">In progress</option><option value="complete">Complete</option><option value="not_applicable">Not applicable</option></select></label>)}</section>;
+ const proposalPanel=selected&&<section className="panel form"><h3>Proposal intelligence · structured draft</h3><div className="formgrid"><label>Proposal title<input value={proposal.title} onChange={e=>setProposal({...proposal,title:e.target.value})} placeholder={selected.title}/></label><label>Executive summary<textarea rows={4} value={proposal.executive_summary} onChange={e=>setProposal({...proposal,executive_summary:e.target.value})}/></label><label>Need statement<textarea rows={4} value={proposal.need_statement} onChange={e=>setProposal({...proposal,need_statement:e.target.value})}/></label><label>Approach and methodology<textarea rows={4} value={proposal.approach} onChange={e=>setProposal({...proposal,approach:e.target.value})}/></label><label>Implementation plan<textarea rows={4} value={proposal.implementation_plan} onChange={e=>setProposal({...proposal,implementation_plan:e.target.value})}/></label><label>Monitoring, evaluation and learning<textarea rows={4} value={proposal.monitoring_evaluation} onChange={e=>setProposal({...proposal,monitoring_evaluation:e.target.value})}/></label><label>Sustainability<textarea rows={3} value={proposal.sustainability} onChange={e=>setProposal({...proposal,sustainability:e.target.value})}/></label><label>Organisational capacity<textarea rows={3} value={proposal.organisational_capacity} onChange={e=>setProposal({...proposal,organisational_capacity:e.target.value})}/></label><label>Risk management<textarea rows={3} value={proposal.risk_management} onChange={e=>setProposal({...proposal,risk_management:e.target.value})}/></label></div><button className="primary" disabled={loading||!proposal.title.trim()&&!selected.title} onClick={()=>void createProposal()}>Save new proposal version</button><p className="muted">Draft assistance is structured and template-based at this stage. No external AI model is connected and no funder compliance is assumed.</p>{proposals.map(p=><div className="step"><b>{p.title} · v{p.version}</b><span className="tag">{p.status}</span><small>{new Date(p.created_at).toLocaleString()}</small></div>)}</section>;
+ const pageTitle=page==="Projects"?"Project incubator":page;
+ return <><div className="heading"><div><label>BGI PROJECT DEVELOPMENT</label><h1>{pageTitle}</h1><p>Turn funding priorities into measurable, evidence-backed projects.</p></div><button className="secondary" onClick={()=>void loadProjects()}><RefreshCw size={14}/> Refresh</button></div>{error&&<div className="notice error">{error}</div>}{notice&&<div className="notice">{notice}</div>}{page==="Projects"?<>{conceptForm}{projectPicker}{selected&&<><section className="panel"><div className="tabletitle"><b>{selected.title}</b><span className="tag">{selected.status}</span></div><p>{selected.concept_summary||selected.problem_statement}</p></section>{theoryPanel}{matchPanel}{budgetPanel}{partnerPanel}{evidencePanel}{readinessPanel}{proposalPanel}</>}</>:page==="Proposal studio"||page==="Applications"?<>{projectPicker}{selected?proposalPanel:<section className="panel"><p className="muted">Select a project in the portfolio to draft and manage its proposal.</p></section>}</>:page==="Budget builder"?<>{projectPicker}{selected?budgetPanel:<section className="panel"><p className="muted">Select a project to create a detailed, justified budget.</p></section>}</>:page==="Partnerships"?<>{projectPicker}{selected?partnerPanel:<section className="panel"><p className="muted">Select a project to manage potential consortium partners.</p></section>}</>:page==="Compliance vault"?<>{projectPicker}{selected?evidencePanel:<section className="panel"><p className="muted">Select a project to attach evidence references and verify claims.</p></section>}</>:<div className="columns"><section className="panel"><h3>{page}</h3><p>Project-level intelligence and controls are available in the Project incubator.</p></section><section className="panel"><ShieldCheck size={25}/><h3>Integrity and governance</h3><p className="muted">No fabricated grants, eligibility, impact or award claims. Funding decisions require independent review and authorised human approval.</p></section></div>}</>;
+}
 export default function App(){return <AuthGate><Dashboard/></AuthGate>}
