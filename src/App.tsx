@@ -165,13 +165,13 @@ function Module({page}:{page:string}){
   const sectors=selected.sectors??[];
   const rows=opportunities.map(o=>{
    const sectorFit=o.sectors?.length?(sectors.some((s:string)=>o.sectors.some((v:string)=>v.toLowerCase()===s.toLowerCase()))?35:0):18;
-   const geographyFit=o.eligible_countries?.length?(o.eligible_countries.some((c:string)=>["GLOBAL","AFRICA","WORLDWIDE","KE"].includes(c.toUpperCase()))?30:0):15;
+   const projectCountry=/kenya|\\bke\\b/i.test(selected.geography??"")?"KE":null;\n   const geographyFit=o.eligible_countries?.length?(o.eligible_countries.some((c:string)=>["GLOBAL","AFRICA","WORLDWIDE"].includes(c.toUpperCase())||(projectCountry!==null&&c.toUpperCase()===projectCountry))?30:0):15;
    const runway=o.deadline_at?((new Date(o.deadline_at).getTime()-Date.now())/86400000):30;
    const timeFit=runway<0?0:runway<7?2:runway<14?5:15;
-   const score=Math.min(100,sectorFit+geographyFit+timeFit+20);
-   return {organisation_id:organisation.id,project_id:selected.id,opportunity_id:o.id,score,component_scores:{sector_fit:sectorFit,geography_fit:geographyFit,preparation_runway:timeFit,applicant_type_review:20},rationale:"Rule-based preliminary fit using recorded sectors, Kenya/global geography and preparation runway. Applicant type and all mandatory criteria still require manual eligibility review."};
+   const score=Math.round((sectorFit+geographyFit+timeFit)/80*100);
+   return {organisation_id:organisation.id,project_id:selected.id,opportunity_id:o.id,score,component_scores:{sector_fit:sectorFit,geography_fit:geographyFit,preparation_runway:timeFit,applicant_type_fit:"not assessed"},rationale:"Normalised preliminary fit based on sector, recorded project geography and preparation runway. Applicant type and every mandatory eligibility criterion still require manual assessment."};
   }).sort((a,b)=>b.score-a.score).slice(0,30);
-  if(rows.length){const {error}=await supabase.from("project_opportunity_matches").upsert(rows,{onConflict:"project_id,opportunity_id"});if(error)setError(error.message);else{setMatches(rows.map(r=>({...r,funding_opportunities:opportunities.find(o=>o.id===r.opportunity_id)})));setNotice(`Compared ${rows.length} published opportunities. Review mandatory criteria before pursuing any call.`);}}
+  if(rows.length){const {error}=await supabase.from("project_opportunity_matches").upsert(rows,{onConflict:"project_id,opportunity_id"});if(error)setError(error.message);else{setMatches(rows.map(r=>({...r,funding_opportunities:opportunities.find(o=>o.id===r.opportunity_id)})));setNotice(`Compared ${rows.length} published opportunities. Applicant-type and mandatory eligibility checks remain outstanding.`);}}
   setLoading(false);
  }
  async function createProposal(){
