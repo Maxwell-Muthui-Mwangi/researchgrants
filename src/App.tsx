@@ -165,7 +165,8 @@ function Module({page}:{page:string}){
   const sectors=selected.sectors??[];
   const rows=opportunities.map(o=>{
    const sectorFit=o.sectors?.length?(sectors.some((s:string)=>o.sectors.some((v:string)=>v.toLowerCase()===s.toLowerCase()))?35:0):18;
-   const projectCountry=/kenya|\\bke\\b/i.test(selected.geography??"")?"KE":null;\n   const geographyFit=o.eligible_countries?.length?(o.eligible_countries.some((c:string)=>["GLOBAL","AFRICA","WORLDWIDE"].includes(c.toUpperCase())||(projectCountry!==null&&c.toUpperCase()===projectCountry))?30:0):15;
+   const projectCountry=/kenya|\bke\b/i.test(selected.geography??"")?"KE":null;
+   const geographyFit=o.eligible_countries?.length?(o.eligible_countries.some((c:string)=>["GLOBAL","AFRICA","WORLDWIDE"].includes(c.toUpperCase())||(projectCountry!==null&&c.toUpperCase()===projectCountry))?30:0):15;
    const runway=o.deadline_at?((new Date(o.deadline_at).getTime()-Date.now())/86400000):30;
    const timeFit=runway<0?0:runway<7?2:runway<14?5:15;
    const score=Math.round((sectorFit+geographyFit+timeFit)/80*100);
