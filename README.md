@@ -11,7 +11,9 @@ Independent funding intelligence and grant operations platform for Ballershopke.
 - Verified opportunity register and private organisation-level opportunity suggestions.
 - Grants.gov public search API plus RSS ingestion Edge Function, HTTPS host allowlists and a gated human verification/publication workflow.
 - Initial Grants.gov full search ingested 1,348 records into the pending review queue; zero were auto-published.
-- Eligibility assessment and priority data structures.
+- Explainable eligibility assessment and opportunity prioritisation.
+- Phase 3 project incubator: project concepts, grant matching, Theory of Change, versioned proposals, budget lines, consortium partners, evidence register, proposal completeness evaluation and submission-readiness checks.
+- Eight Phase 3 PostgreSQL tables with organisation-membership RLS.
 - Funding calendar, alert preferences and in-app alert delivery records.
 - Daily Grants.gov source ingestion at 07:30 Africa/Nairobi; daily deadline job at 08:00 Africa/Nairobi. The ingestion scheduler authenticates through a Vault-held secret, and discovered records remain pending human review.
 - Budget calculator and architecture docs.
