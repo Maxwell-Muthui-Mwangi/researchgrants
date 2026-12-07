@@ -32,7 +32,7 @@ Copy `.env.example` to `.env.local` if deploying to a different environment. The
 Project ref: `rdoclazepilepnobspgx` (eu-west-2). The project is provisioned and healthy. Database migrations are applied to the hosted project; matching migration files live under `supabase/migrations`.
 
 ## Ingestion and verification
-The ingestion function accepts authenticated organisation owners/admins and platform reviewers. It only reads enabled RSS sources whose HTTPS host is explicitly allowlisted. New items enter `funding_ingestion_items` with `pending_review`; they are never automatically verified or published. The initial directory sources are manual and ingestion is disabled until an official RSS feed is checked and configured.
+The ingestion function accepts authenticated organisation owners/admins and platform reviewers for manual runs, and a Vault-authenticated daily scheduler. It queries the official Grants.gov search API and supports enabled RSS sources with HTTPS host allowlists. New items enter `funding_ingestion_items` with `pending_review`; they are never automatically verified or published.
 
 ## Security and integrity
 - Organisation-scoped data is protected with Postgres RLS.
